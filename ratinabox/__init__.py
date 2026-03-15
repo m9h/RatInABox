@@ -35,6 +35,10 @@ try:
     from . import jax_environment
     from . import jax_agent
     from . import jax_neurons
+    try:
+        from . import alf_bridge
+    except ImportError:
+        pass  # ALF not installed — JAX-only mode (no AIF)
 except ImportError:
     pass  # JAX not installed — numpy-only mode
 
