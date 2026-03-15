@@ -296,8 +296,10 @@ def agent_step(env_params, agent_params, state, rng_key, drift_velocity=None):
         angle_before = jax_utils.get_angle(state.measured_velocity)
         meas_rot_vel = jax_utils.pi_domain(angle_now - angle_before) / dt
 
-        # Distance travelled
-        dist = jnp.linalg.norm(pos - state.pos) + state.distance_travelled
+        # Distance travelled (environment-aware for periodic BCs)
+        step_vec = jenv.env_get_vectors(
+            env_params, pos.reshape(1, -1), state.pos.reshape(1, -1))
+        dist = jnp.linalg.norm(step_vec) + state.distance_travelled
 
         return AgentState(
             t=state.t + dt,

@@ -69,13 +69,16 @@ def vector_intercepts(vector_list_a, vector_list_b, return_collisions=False):
     sa_p_exp = jnp.expand_dims(sa_p, axis=1)  # (N_a, 1, 2)
     sb_p_exp = jnp.expand_dims(sb_p, axis=0)  # (1, N_b, 2)
 
-    # Intersection parameters with eps for numerical stability
-    eps = 1e-12
+    # Intersection parameters with safe division (avoids sign-flip near zero)
     denom_a = (sa_exp * sb_p_exp).sum(axis=-1)  # (N_a, N_b)
     denom_b = (sb_exp * sa_p_exp).sum(axis=-1)  # (N_a, N_b)
 
-    l_a = (d0 * sb_p_exp).sum(axis=-1) / (denom_a + eps)
-    l_b = (-d0 * sa_p_exp).sum(axis=-1) / (denom_b + eps)
+    safe_denom_a = jnp.where(jnp.abs(denom_a) < 1e-12, 1.0, denom_a)
+    safe_denom_b = jnp.where(jnp.abs(denom_b) < 1e-12, 1.0, denom_b)
+    l_a = jnp.where(jnp.abs(denom_a) < 1e-12, 1e6,
+                     (d0 * sb_p_exp).sum(axis=-1) / safe_denom_a)
+    l_b = jnp.where(jnp.abs(denom_b) < 1e-12, 1e6,
+                     (-d0 * sa_p_exp).sum(axis=-1) / safe_denom_b)
 
     intercepts = jnp.stack((l_a, l_b), axis=-1)
 
@@ -191,7 +194,8 @@ def get_distances_between(pos1=None, pos2=None, vectors=None):
     """
     if vectors is None:
         vectors = get_vectors_between(pos1, pos2)
-    return jnp.linalg.norm(vectors, axis=-1)
+    # Use sqrt(sum_sq + eps) instead of linalg.norm to avoid NaN gradients at zero
+    return jnp.sqrt(jnp.sum(vectors ** 2, axis=-1) + 1e-12)
 
 
 def get_angle(vector):
@@ -254,9 +258,9 @@ def wall_bounce(current_velocity, wall):
         -wall_dir,
     )
 
-    # Normalize
-    wall_par = wall_par / jnp.linalg.norm(wall_par)
-    wall_perp = wall_perp / jnp.linalg.norm(wall_perp)
+    # Normalize with zero-length protection
+    wall_par = wall_par / jnp.maximum(jnp.linalg.norm(wall_par), 1e-8)
+    wall_perp = wall_perp / jnp.maximum(jnp.linalg.norm(wall_perp), 1e-8)
 
     # Reflect: keep parallel component, flip perpendicular
     return (wall_par * jnp.dot(current_velocity, wall_par)
@@ -373,10 +377,11 @@ def von_mises(theta, mu, sigma, norm=None):
         von_mises(theta; mu, sigma)
     """
     kappa = 1.0 / (sigma ** 2)
-    v = jnp.exp(kappa * jnp.cos(theta - mu))
+    # Compute in shifted log-space to avoid overflow: exp(kappa*cos) / exp(kappa)
+    # = exp(kappa*(cos - 1)), which is always in (-inf, 0]
+    v = jnp.exp(kappa * (jnp.cos(theta - mu) - 1.0))
     if norm is None:
-        norm = jnp.exp(kappa) / (2.0 * jnp.pi * jax.scipy.special.i0(kappa))
-    norm = norm / jnp.exp(kappa)
+        norm = 1.0 / (2.0 * jnp.pi * jax.scipy.special.i0(kappa))
     return v * norm
 
 
