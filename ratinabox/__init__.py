@@ -28,6 +28,16 @@ from .Neurons import *
 
 from . import contribs
 
+# JAX backend (optional — only imported when JAX is available)
+try:
+    from . import jax_types
+    from . import jax_utils
+    from . import jax_environment
+    from . import jax_agent
+    from . import jax_neurons
+except ImportError:
+    pass  # JAX not installed — numpy-only mode
+
 import numpy as np 
 
 

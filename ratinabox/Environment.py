@@ -892,3 +892,39 @@ class Environment:
             else:  # polygon shaped env, just resample random position
                 pos = self.sample_positions(n=1, method="random").reshape(-1)
         return pos
+
+    def to_jax_params(self):
+        """Extract frozen JAX-compatible geometry as EnvironmentParams.
+
+        Bridges OOP init (numpy/shapely) to functional JAX hot path.
+        Call once after init, pass result to jax_agent.agent_step etc.
+
+        Returns:
+            EnvironmentParams NamedTuple
+        """
+        import jax.numpy as jnp
+        from ratinabox.jax_types import EnvironmentParams
+
+        walls = jnp.array(self.walls) if len(self.walls) > 0 else jnp.zeros((0, 2, 2))
+
+        if self.dimensionality == "2D":
+            boundary_verts = jnp.array(self.boundary)
+            n_boundary_walls = len(self.boundary) if self.boundary_conditions == "solid" else 0
+            is_rect = self.is_rectangular
+        else:
+            boundary_verts = jnp.zeros((0, 2))
+            n_boundary_walls = 0
+            is_rect = True
+
+        return EnvironmentParams(
+            D=self.D,
+            boundary_conditions=self.boundary_conditions,
+            walls=walls,
+            extent=jnp.array(self.extent if self.dimensionality == "2D"
+                             else [self.extent[0], self.extent[1], 0.0, 0.0]),
+            centre=jnp.array(self.centre),
+            scale=float(self.scale),
+            is_rectangular=is_rect,
+            boundary_vertices=boundary_verts,
+            n_boundary_walls=n_boundary_walls,
+        )

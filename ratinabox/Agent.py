@@ -1100,3 +1100,78 @@ class Agent:
                     self._history_arrays[key] = np.array(self.history[key])
                 except: pass 
         return self._history_arrays
+
+    def to_jax_state(self):
+        """Extract current agent state as a JAX AgentState pytree.
+
+        Bridges OOP agent to functional JAX hot path.
+
+        Returns:
+            AgentState NamedTuple with JAX arrays
+        """
+        import jax.numpy as jnp
+        from ratinabox.jax_types import AgentState
+
+        speed = jnp.linalg.norm(jnp.array(self.velocity))
+        # For 2D, store the Rayleigh normal variable
+        if self.Environment.dimensionality == "2D":
+            from ratinabox import jax_utils
+            speed_normal = jax_utils.rayleigh_to_normal(speed, sigma=self.speed_mean)
+        else:
+            speed_normal = speed
+
+        return AgentState(
+            t=jnp.array(float(self.t)),
+            pos=jnp.array(self.pos, dtype=jnp.float32),
+            velocity=jnp.array(self.velocity, dtype=jnp.float32),
+            head_direction=jnp.array(self.head_direction, dtype=jnp.float32),
+            rotational_velocity=jnp.array(
+                getattr(self, 'rotational_velocity', 0.0), dtype=jnp.float32),
+            distance_travelled=jnp.array(float(self.distance_travelled)),
+            prev_pos=jnp.array(self.prev_pos, dtype=jnp.float32),
+            measured_velocity=jnp.array(self.measured_velocity, dtype=jnp.float32),
+            prev_measured_velocity=jnp.array(
+                self.prev_measured_velocity, dtype=jnp.float32),
+            speed=jnp.array(float(speed_normal)),
+        )
+
+    def to_jax_params(self):
+        """Extract static agent parameters as JAX AgentParams.
+
+        Returns:
+            AgentParams NamedTuple
+        """
+        from ratinabox.jax_types import AgentParams
+        return AgentParams(
+            dt=float(self.dt),
+            speed_mean=float(self.speed_mean),
+            speed_std=float(self.speed_std),
+            speed_coherence_time=float(self.speed_coherence_time),
+            rotational_velocity_std=float(self.rotational_velocity_std),
+            rotational_velocity_coherence_time=float(
+                self.rotational_velocity_coherence_time),
+            thigmotaxis=float(self.thigmotaxis),
+            wall_repel_distance=float(self.wall_repel_distance),
+            wall_repel_strength=float(self.wall_repel_strength),
+            head_direction_smoothing_timescale=float(
+                self.head_direction_smoothing_timescale),
+        )
+
+    def from_jax_state(self, state):
+        """Update this Agent's mutable state from a JAX AgentState.
+
+        Useful for syncing back after JAX simulation for plotting/analysis.
+
+        Args:
+            state: AgentState NamedTuple
+        """
+        import numpy as np
+        self.t = float(state.t)
+        self.pos = np.array(state.pos)
+        self.velocity = np.array(state.velocity)
+        self.head_direction = np.array(state.head_direction)
+        self.rotational_velocity = float(state.rotational_velocity)
+        self.distance_travelled = float(state.distance_travelled)
+        self.prev_pos = np.array(state.prev_pos)
+        self.measured_velocity = np.array(state.measured_velocity)
+        self.prev_measured_velocity = np.array(state.prev_measured_velocity)

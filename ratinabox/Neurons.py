@@ -1029,6 +1029,19 @@ class PlaceCells(Neurons):
         np.random.shuffle(self.place_cell_centres)
         return
 
+    def to_jax_params(self):
+        """Extract frozen JAX-compatible PlaceCellParams."""
+        import jax.numpy as jnp
+        from ratinabox.jax_types import PlaceCellParams
+        return PlaceCellParams(
+            centres=jnp.array(self.place_cell_centres),
+            widths=jnp.array(self.place_cell_widths),
+            wall_geometry=self.wall_geometry,
+            description=self.description,
+            min_fr=float(self.min_fr),
+            max_fr=float(self.max_fr),
+        )
+
 
 class GridCells(Neurons):
     """The GridCells class defines a population of 'n' grid cells with orientations, grid scales and offsets (these can be set randomly or non-randomly). Grids are modelled as the rectified or shifted sum of three cosine waves at 60 degrees to each other.
@@ -1254,6 +1267,23 @@ class GridCells(Neurons):
         all_offsets = np.vstack([grid, remaining])
 
         return all_offsets
+
+    def to_jax_params(self):
+        """Extract frozen JAX-compatible GridCellParams."""
+        import jax.numpy as jnp
+        from ratinabox.jax_types import GridCellParams
+        w = jnp.zeros((self.n, 3, 2))  # placeholder for 1D
+        if self.Agent.Environment.dimensionality == "2D":
+            w = jnp.array(self.w)
+        return GridCellParams(
+            gridscales=jnp.array(self.gridscales),
+            phase_offsets=jnp.array(self.phase_offsets),
+            w=w,
+            width_ratio=float(self.width_ratio),
+            description=self.description,
+            min_fr=float(self.min_fr),
+            max_fr=float(self.max_fr),
+        )
 
 
 class VectorCells(Neurons):
@@ -1842,6 +1872,23 @@ class BoundaryVectorCells(VectorCells):
         ratinabox.utils.save_figure(fig, "BVC_receptive_fields", save=autosave)
 
         return fig, ax
+
+    def to_jax_params(self):
+        """Extract frozen JAX-compatible BoundaryVectorCellParams."""
+        import jax.numpy as jnp
+        from ratinabox.jax_types import BoundaryVectorCellParams
+        return BoundaryVectorCellParams(
+            tuning_angles=jnp.array(self.tuning_angles),
+            tuning_distances=jnp.array(self.tuning_distances),
+            sigma_angles=jnp.array(self.sigma_angles),
+            sigma_distances=jnp.array(self.sigma_distances),
+            test_angles=jnp.array(self.test_angles),
+            test_directions=jnp.array(self.test_directions),
+            cell_fr_norm=jnp.array(self.cell_fr_norm),
+            reference_frame=getattr(self, 'reference_frame', 'allocentric'),
+            min_fr=float(self.min_fr),
+            max_fr=float(self.max_fr),
+        )
 
 
 class FieldOfViewBVCs(BoundaryVectorCells):
@@ -2529,6 +2576,17 @@ class HeadDirectionCells(Neurons):
         ratinabox.utils.save_figure(fig, self.name + "_ratemaps", save=autosave)
 
         return fig, ax
+
+    def to_jax_params(self):
+        """Extract frozen JAX-compatible HeadDirectionCellParams."""
+        import jax.numpy as jnp
+        from ratinabox.jax_types import HeadDirectionCellParams
+        return HeadDirectionCellParams(
+            preferred_angles=jnp.array(self.preferred_angles),
+            angular_tunings=jnp.array(self.angular_tunings),
+            min_fr=float(self.min_fr),
+            max_fr=float(self.max_fr),
+        )
 
 
 class VelocityCells(HeadDirectionCells):
