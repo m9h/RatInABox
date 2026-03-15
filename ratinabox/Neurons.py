@@ -819,7 +819,16 @@ class Neurons:
                     self._history_arrays[key] = np.array(self.history[key])
                 except: pass 
         return self._history_arrays
-    
+
+    def to_jax_neuron_state(self):
+        """Extract dynamic neuron state as a JAX-compatible NeuronsState."""
+        import jax.numpy as jnp
+        from ratinabox.jax_types import NeuronsState
+        return NeuronsState(
+            firingrate=jnp.array(self.firingrate),
+            noise=jnp.array(self.noise),
+        )
+
 
 """Specific subclasses """
 
@@ -2640,6 +2649,18 @@ class VelocityCells(HeadDirectionCells):
         firingrate = HDC_firingrates * speed_scale
         return firingrate
 
+    def to_jax_params(self):
+        """Extract frozen JAX-compatible VelocityCellParams."""
+        import jax.numpy as jnp
+        from ratinabox.jax_types import VelocityCellParams
+        return VelocityCellParams(
+            preferred_angles=jnp.array(self.preferred_angles),
+            angular_tunings=jnp.array(self.angular_tunings),
+            one_sigma_speed=float(self.one_sigma_speed),
+            min_fr=float(self.min_fr),
+            max_fr=float(self.max_fr),
+        )
+
 
 class SpeedCell(Neurons):
     """The SpeedCell class defines a single speed cell. This class is a subclass of Neurons() and inherits it properties/plotting functions.
@@ -2707,6 +2728,15 @@ class SpeedCell(Neurons):
             firingrate * (self.max_fr - self.min_fr) + self.min_fr
         )  # scales from being between [0,1] to [min_fr, max_fr]
         return firingrate
+
+    def to_jax_params(self):
+        """Extract frozen JAX-compatible SpeedCellParams."""
+        from ratinabox.jax_types import SpeedCellParams
+        return SpeedCellParams(
+            one_sigma_speed=float(self.one_sigma_speed),
+            min_fr=float(self.min_fr),
+            max_fr=float(self.max_fr),
+        )
 
 
 class FeedForwardLayer(Neurons):
@@ -2917,7 +2947,31 @@ class FeedForwardLayer(Neurons):
         else:
             return super().plot_rate_map(method=method, **kwargs)
 
+    def to_jax_params(self):
+        """Extract frozen JAX-compatible FeedForwardLayerParams."""
+        import jax.numpy as jnp
+        from ratinabox.jax_types import FeedForwardLayerParams
+        import copy
 
+        weights = tuple(
+            jnp.array(inp["w"]) for inp in self.inputs.values()
+        )
+
+        act_func = self.params.get("activation_function", {"activation": "linear"})
+        if isinstance(act_func, dict):
+            act_dict = copy.deepcopy(act_func)
+            activation = act_dict.pop("activation", "linear")
+            activation_args = act_dict
+        else:
+            activation = "custom"
+            activation_args = {}
+
+        return FeedForwardLayerParams(
+            weights=weights,
+            biases=jnp.array(self.biases),
+            activation=activation,
+            activation_args=activation_args,
+        )
 
 
 class RandomSpatialNeurons(Neurons):

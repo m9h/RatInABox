@@ -16,7 +16,10 @@ import pytest
 
 from ratinabox.Environment import Environment
 from ratinabox.Agent import Agent
-from ratinabox.Neurons import PlaceCells, GridCells, HeadDirectionCells
+from ratinabox.Neurons import (
+    PlaceCells, GridCells, HeadDirectionCells,
+    VelocityCells, SpeedCell, FeedForwardLayer,
+)
 
 from ratinabox.jax_types import AgentState, NeuronsState, NeuronsParams
 from ratinabox import jax_agent
@@ -348,3 +351,60 @@ class TestJaxEnvironment:
         vecs = jenv.vectors_from_walls(params.walls, pos)
         assert vecs.shape[0] == params.walls.shape[0]
         assert vecs.shape[1] == 2
+
+
+# ---------------------------------------------------------------------------
+# Additional neuron bridge methods
+# ---------------------------------------------------------------------------
+
+class TestNeuronsBaseJaxState:
+    def test_to_jax_neuron_state(self, agent_2d):
+        pc = PlaceCells(agent_2d, {"n": 5})
+        state = pc.to_jax_neuron_state()
+        assert state.firingrate.shape == (5,)
+        assert state.noise.shape == (5,)
+        assert jnp.isfinite(state.firingrate).all()
+        assert jnp.isfinite(state.noise).all()
+
+
+class TestVelocityCellsBridge:
+    def test_to_jax_params(self, agent_2d):
+        vc = VelocityCells(agent_2d)
+        params = vc.to_jax_params()
+        assert params.preferred_angles.shape[0] == vc.n
+        assert params.angular_tunings.shape[0] == vc.n
+        assert params.one_sigma_speed > 0
+
+
+class TestSpeedCellBridge:
+    def test_to_jax_params(self, agent_2d):
+        sc = SpeedCell(agent_2d)
+        params = sc.to_jax_params()
+        assert params.one_sigma_speed > 0
+
+
+class TestFeedForwardLayerBridge:
+    def test_to_jax_params(self, agent_2d):
+        pc = PlaceCells(agent_2d, {"n": 10})
+        ffl = FeedForwardLayer(agent_2d, {
+            "n": 5,
+            "input_layers": [pc],
+            "activation_function": {"activation": "relu", "gain": 1, "threshold": 0},
+        })
+        params = ffl.to_jax_params()
+        assert len(params.weights) == 1
+        assert params.weights[0].shape == (5, 10)
+        assert params.biases.shape == (5,)
+        assert params.activation == "relu"
+
+    def test_multiple_inputs(self, agent_2d):
+        pc = PlaceCells(agent_2d, {"n": 6, "name": "PC_input"})
+        hd = HeadDirectionCells(agent_2d, {"n": 4, "name": "HD_input"})
+        ffl = FeedForwardLayer(agent_2d, {
+            "n": 3,
+            "input_layers": [pc, hd],
+        })
+        params = ffl.to_jax_params()
+        assert len(params.weights) == 2
+        assert params.weights[0].shape == (3, 6)
+        assert params.weights[1].shape == (3, 4)
