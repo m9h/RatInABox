@@ -30,6 +30,7 @@ import numpy as np
 import jax
 import jax.numpy as jnp
 
+from alf.jax_core import entropy as _entropy, safe_normalize
 from ratinabox import jax_neurons
 from ratinabox import jax_agent
 from ratinabox import jax_environment as jenv
@@ -242,16 +243,14 @@ def continuous_efe(pc_params, env_params, agent_params, agent_state,
     obs = obs.ravel()
 
     # Normalize to distribution
-    obs_dist = obs / jnp.maximum(obs.sum(), 1e-8)
-    obs_dist = jnp.maximum(obs_dist, 1e-8)
+    obs_dist = safe_normalize(jnp.maximum(obs, 1e-8))
 
     # Pragmatic value: expected log-preference under predicted observations
     pragmatic = jnp.sum(obs_dist * C_preferred)
 
     # Epistemic value: negative entropy of observation distribution
     # (higher entropy = more uncertainty = more epistemic value)
-    entropy = -jnp.sum(obs_dist * jnp.log(obs_dist))
-    epistemic = entropy
+    epistemic = _entropy(obs_dist)
 
     return -pragmatic - epistemic
 
